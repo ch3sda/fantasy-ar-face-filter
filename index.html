@@ -1,391 +1,309 @@
 <!DOCTYPE html>
 <html>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fantasy AR Face Filter</title>
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+  <title>Fantasy AR Face Filter</title>
 
-    <!-- MindAR + Three.js (free, open source) -->
-    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-three.prod.js"></script>
+  <!-- Use stable tested versions -->
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.2/dist/mindar-face-aframe.prod.js"></script>
 
-    <style>
-      * { margin: 0; padding: 0; box-sizing: border-box; }
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { background:#000; overflow:hidden; font-family:Arial,sans-serif; }
 
-      body {
-        background: #000;
-        overflow: hidden;
-        font-family: 'Arial', sans-serif;
-      }
+    #ui {
+      position:fixed; bottom:0; left:0; width:100%;
+      padding:12px 12px 28px;
+      display:flex; flex-direction:column;
+      align-items:center; gap:10px;
+      z-index:999;
+    }
 
-      /* MindAR renders here */
-      #ar-container {
-        width: 100vw;
-        height: 100vh;
-        position: relative;
-      }
+    #theme-label {
+      color:#fff; font-size:20px; font-weight:bold;
+      text-shadow:0 0 12px #aa00ff, 0 0 24px #aa00ff;
+      letter-spacing:3px; text-transform:uppercase;
+    }
 
-      /* UI overlay */
-      #ui {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        padding: 16px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 10px;
-        z-index: 999;
-        pointer-events: none;
-      }
+    .btn-row { display:flex; gap:8px; }
 
-      #theme-label {
-        color: #fff;
-        font-size: 22px;
-        font-weight: bold;
-        text-shadow: 0 0 12px #aa00ff, 0 0 24px #aa00ff;
-        letter-spacing: 2px;
-        text-transform: uppercase;
-        animation: pulse 2s infinite;
-      }
+    .btn {
+      padding:11px 16px; border:none; border-radius:22px;
+      font-size:13px; font-weight:bold; cursor:pointer;
+      color:#fff; letter-spacing:1px;
+      box-shadow:0 4px 15px rgba(0,0,0,0.5);
+      -webkit-tap-highlight-color:transparent;
+    }
+    .btn:active { opacity:0.75; }
 
-      @keyframes pulse {
-        0%, 100% { text-shadow: 0 0 12px #aa00ff, 0 0 24px #aa00ff; }
-        50%       { text-shadow: 0 0 24px #ff00ff, 0 0 48px #ff00ff; }
-      }
+    #btn-violet { background:linear-gradient(135deg,#7b00ff,#4a00b4); }
+    #btn-cyan   { background:linear-gradient(135deg,#00c8ff,#0077aa); }
+    #btn-gold   { background:linear-gradient(135deg,#ffd700,#ff8c00); color:#111; }
+    #btn-fx     { background:linear-gradient(135deg,#ff0066,#880033); }
+    #btn-shot   { background:linear-gradient(135deg,#444,#111); }
 
-      #buttons {
-        display: flex;
-        gap: 10px;
-        pointer-events: all;
-      }
+    #flash {
+      position:fixed; inset:0;
+      background:#fff; opacity:0; pointer-events:none;
+      z-index:9999; transition:opacity 0.08s;
+    }
 
-      .btn {
-        padding: 12px 18px;
-        border: none;
-        border-radius: 25px;
-        font-size: 14px;
-        font-weight: bold;
-        cursor: pointer;
-        color: white;
-        letter-spacing: 1px;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.4);
-        transition: transform 0.1s, box-shadow 0.1s;
-        -webkit-tap-highlight-color: transparent;
-      }
+    #loading {
+      position:fixed; inset:0;
+      background:#0d0020;
+      display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      z-index:9999; color:#fff; gap:16px;
+      transition: opacity 0.5s;
+    }
+    #loading h1 { font-size:26px; color:#aa00ff; text-shadow:0 0 20px #aa00ff; }
+    #loading p  { font-size:13px; color:#aaa; text-align:center; padding:0 30px; }
+    .spinner {
+      width:48px; height:48px;
+      border:4px solid #333; border-top:4px solid #aa00ff;
+      border-radius:50%; animation:spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
 
-      .btn:active {
-        transform: scale(0.95);
-      }
+<div id="loading">
+  <h1>✨ Fantasy AR ✨</h1>
+  <p>Allow camera access when prompted<br/>then point at your face</p>
+  <div class="spinner"></div>
+</div>
 
-      #btn-violet { background: linear-gradient(135deg, #7b00ff, #4a00b4); }
-      #btn-cyan   { background: linear-gradient(135deg, #00c8ff, #0077aa); }
-      #btn-gold   { background: linear-gradient(135deg, #ffd700, #ff8c00); color: #000; }
+<div id="flash"></div>
 
-      #bottom-buttons {
-        display: flex;
-        gap: 10px;
-        pointer-events: all;
-        margin-bottom: 20px;
-      }
+<!-- A-Frame scene with MindAR face tracking -->
+<a-scene
+  mindar-face="autoStart:true;"
+  color-space="sRGB"
+  renderer="colorManagement:true; physicallyCorrectLights:true;"
+  vr-mode-ui="enabled:false"
+  device-orientation-permission-ui="enabled:false"
+  id="scene"
+>
+  <a-assets></a-assets>
 
-      #btn-screenshot { background: linear-gradient(135deg, #333, #111); }
-      #btn-particles  { background: linear-gradient(135deg, #ff0066, #aa0044); }
+  <a-camera active="false" position="0 0 0"></a-camera>
 
-      /* Screenshot flash */
-      #flash {
-        position: fixed;
-        top: 0; left: 0;
-        width: 100vw; height: 100vh;
-        background: white;
-        opacity: 0;
-        pointer-events: none;
-        z-index: 9999;
-        transition: opacity 0.1s;
-      }
+  <!-- Face anchor 0 = full face -->
+  <a-entity mindar-face-target="anchorIndex:0" id="face-anchor">
 
-      /* Loading screen */
-      #loading {
-        position: fixed;
-        top: 0; left: 0;
-        width: 100vw; height: 100vh;
-        background: #0d0020;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        z-index: 9999;
-        color: white;
-      }
+    <!-- Face mesh overlay -->
+    <a-entity
+      id="face-mesh"
+      mindar-face-occluder
+      material="color:#9900ff; transparent:true; opacity:0.55; side:double; emissive:#330044; emissiveIntensity:0.8;"
+    ></a-entity>
 
-      #loading h1 {
-        font-size: 28px;
-        color: #aa00ff;
-        text-shadow: 0 0 20px #aa00ff;
-        margin-bottom: 10px;
-      }
+    <!-- Left eye glow -->
+    <a-light
+      id="left-glow"
+      type="point"
+      color="#cc44ff"
+      intensity="1.8"
+      distance="0.15"
+      position="-0.025 0.016 0.055"
+    ></a-light>
 
-      #loading p {
-        font-size: 14px;
-        color: #aaa;
-        margin-bottom: 30px;
-      }
+    <!-- Right eye glow -->
+    <a-light
+      id="right-glow"
+      type="point"
+      color="#cc44ff"
+      intensity="1.8"
+      distance="0.15"
+      position="0.025 0.016 0.055"
+    ></a-light>
 
-      .spinner {
-        width: 50px; height: 50px;
-        border: 4px solid #333;
-        border-top: 4px solid #aa00ff;
-        border-radius: 50%;
-        animation: spin 1s linear infinite;
-      }
+    <!-- Sparkle particles — left cheek -->
+    <a-entity
+      id="sparks-left"
+      position="-0.05 0 0.05"
+      particle-system="
+        preset:snow;
+        color:#cc44ff,#ff88ff;
+        particleCount:30;
+        size:0.004,0.002;
+        velocityValue:0 0.08 0;
+        velocitySpread:0.04 0.02 0.02;
+        maxAge:1.2;
+        blending:additive;
+      "
+    ></a-entity>
 
-      @keyframes spin {
-        to { transform: rotate(360deg); }
-      }
-    </style>
-  </head>
+    <!-- Sparkle particles — right cheek -->
+    <a-entity
+      id="sparks-right"
+      position="0.05 0 0.05"
+      particle-system="
+        preset:snow;
+        color:#cc44ff,#ff88ff;
+        particleCount:30;
+        size:0.004,0.002;
+        velocityValue:0 0.08 0;
+        velocitySpread:0.04 0.02 0.02;
+        maxAge:1.2;
+        blending:additive;
+      "
+    ></a-entity>
 
-  <body>
-    <!-- Loading screen -->
-    <div id="loading">
-      <h1>✨ Fantasy AR ✨</h1>
-      <p>Point your camera at a face</p>
-      <div class="spinner"></div>
-    </div>
+    <!-- Crown sparkles — top of head -->
+    <a-entity
+      id="sparks-crown"
+      position="0 0.12 0.02"
+      particle-system="
+        preset:snow;
+        color:#ffff88,#ffffff;
+        particleCount:20;
+        size:0.005,0.002;
+        velocityValue:0 0.1 0;
+        velocitySpread:0.08 0.03 0.02;
+        maxAge:1.5;
+        blending:additive;
+      "
+    ></a-entity>
 
-    <!-- Flash effect -->
-    <div id="flash"></div>
+  </a-entity>
 
-    <!-- AR renders here -->
-    <div id="ar-container"></div>
+</a-scene>
 
-    <!-- UI -->
-    <div id="ui">
-      <div id="theme-label">Violet Witch</div>
-      <div id="buttons">
-        <button class="btn" id="btn-violet" onclick="setTheme(0)">Violet Witch</button>
-        <button class="btn" id="btn-cyan"   onclick="setTheme(1)">Frost Mage</button>
-        <button class="btn" id="btn-gold"   onclick="setTheme(2)">Solar Oracle</button>
-      </div>
-      <div id="bottom-buttons">
-        <button class="btn" id="btn-particles"  onclick="toggleParticles()">Toggle FX</button>
-        <button class="btn" id="btn-screenshot" onclick="takeScreenshot()">Screenshot</button>
-      </div>
-    </div>
+<!-- particle system component (aframe-particle-system-component) -->
+<script src="https://unpkg.com/aframe-particle-system-component@1.1.x/dist/aframe-particle-system-component.min.js"></script>
 
-    <script>
-      // ── Theme definitions ─────────────────────────────────────
-      const THEMES = [
-        {
-          name:       'Violet Witch',
-          faceColor:  0x9900ff,
-          emissive:   0x4400aa,
-          glowColor:  0xcc44ff,
-          labelGlow:  '#aa00ff',
-        },
-        {
-          name:       'Frost Mage',
-          faceColor:  0x00ccff,
-          emissive:   0x006688,
-          glowColor:  0x44eeff,
-          labelGlow:  '#00ccff',
-        },
-        {
-          name:       'Solar Oracle',
-          faceColor:  0xffcc00,
-          emissive:   0x884400,
-          glowColor:  0xffdd44,
-          labelGlow:  '#ffaa00',
-        },
-      ];
+<!-- UI -->
+<div id="ui">
+  <div id="theme-label">✨ Violet Witch ✨</div>
+  <div class="btn-row">
+    <button class="btn" id="btn-violet" onclick="setTheme(0)">Violet Witch</button>
+    <button class="btn" id="btn-cyan"   onclick="setTheme(1)">Frost Mage</button>
+    <button class="btn" id="btn-gold"   onclick="setTheme(2)">Solar Oracle</button>
+  </div>
+  <div class="btn-row">
+    <button class="btn" id="btn-fx"   onclick="toggleFX()">Toggle FX</button>
+    <button class="btn" id="btn-shot" onclick="takeScreenshot()">📸 Screenshot</button>
+  </div>
+</div>
 
-      let currentTheme    = 0;
-      let particlesOn     = true;
-      let faceMesh        = null;
-      let leftGlow        = null;
-      let rightGlow       = null;
-      let particles       = [];
-      let mindarThree     = null;
+<script>
+const THEMES = [
+  {
+    name:    '✨ Violet Witch ✨',
+    color:   '#9900ff',
+    emissive:'#330044',
+    glow:    '#cc44ff',
+    sparks:  ['#cc44ff','#ff88ff'],
+    label:   '0 0 12px #aa00ff, 0 0 24px #aa00ff',
+  },
+  {
+    name:    '❄️ Frost Mage ❄️',
+    color:   '#00ccff',
+    emissive:'#003344',
+    glow:    '#44eeff',
+    sparks:  ['#44eeff','#aaffff'],
+    label:   '0 0 12px #00ccff, 0 0 24px #00ccff',
+  },
+  {
+    name:    '☀️ Solar Oracle ☀️',
+    color:   '#ffcc00',
+    emissive:'#442200',
+    glow:    '#ffdd44',
+    sparks:  ['#ffdd44','#ffffff'],
+    label:   '0 0 12px #ffaa00, 0 0 24px #ffaa00',
+  },
+];
 
-      // ── Boot MindAR ───────────────────────────────────────────
-      window.addEventListener('load', async () => {
-        const { MindARThree } = window.MINDAR.FACE;
+let currentTheme = 0;
+let fxOn = true;
 
-        mindarThree = new MindARThree({
-          container: document.getElementById('ar-container'),
-        });
+// Hide loading when scene is ready
+document.querySelector('a-scene').addEventListener('loaded', () => {
+  setTimeout(() => {
+    const l = document.getElementById('loading');
+    l.style.opacity = '0';
+    setTimeout(() => l.style.display = 'none', 500);
+  }, 800);
+});
 
-        const { renderer, scene, camera } = mindarThree;
+// Also hide on camera start
+document.querySelector('a-scene').addEventListener('arReady', () => {
+  const l = document.getElementById('loading');
+  l.style.opacity = '0';
+  setTimeout(() => l.style.display = 'none', 500);
+});
 
-        // ── Face mesh ────────────────────────────────────────────
-        const geometry = mindarThree.getFaceGeometry(0);
+function setTheme(index) {
+  currentTheme = index;
+  const t = THEMES[index];
 
-        const material = new THREE.MeshStandardMaterial({
-          color:       THEMES[0].faceColor,
-          emissive:    new THREE.Color(THEMES[0].emissive),
-          emissiveIntensity: 0.6,
-          transparent: true,
-          opacity:     0.65,
-          side:        THREE.DoubleSide,
-          wireframe:   false,
-        });
+  // Update face mesh material
+  const mesh = document.getElementById('face-mesh');
+  if (mesh) {
+    mesh.setAttribute('material', {
+      color: t.color,
+      transparent: true,
+      opacity: 0.55,
+      side: 'double',
+      emissive: t.emissive,
+      emissiveIntensity: 0.8,
+    });
+  }
 
-        faceMesh = new THREE.Mesh(geometry, material);
+  // Update glow lights
+  const lg = document.getElementById('left-glow');
+  const rg = document.getElementById('right-glow');
+  if (lg) lg.setAttribute('color', t.glow);
+  if (rg) rg.setAttribute('color', t.glow);
 
-        const faceAnchor = mindarThree.addAnchor(0);
-        faceAnchor.group.add(faceMesh);
+  // Update particles color
+  ['sparks-left','sparks-right','sparks-crown'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('particle-system', 'color', t.sparks.join(','));
+  });
 
-        // ── Eye glow lights ──────────────────────────────────────
-        leftGlow  = new THREE.PointLight(THEMES[0].glowColor, 2, 0.15);
-        rightGlow = new THREE.PointLight(THEMES[0].glowColor, 2, 0.15);
+  // Update label
+  const label = document.getElementById('theme-label');
+  label.textContent = t.name;
+  label.style.textShadow = t.label;
+}
 
-        // Eye positions relative to face anchor
-        leftGlow.position.set(-0.025, 0.015, 0.05);
-        rightGlow.position.set( 0.025, 0.015, 0.05);
+function toggleFX() {
+  fxOn = !fxOn;
+  ['sparks-left','sparks-right','sparks-crown'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('visible', fxOn);
+  });
+  document.getElementById('btn-fx').textContent = fxOn ? 'Toggle FX' : 'FX Off';
+}
 
-        faceAnchor.group.add(leftGlow);
-        faceAnchor.group.add(rightGlow);
+function takeScreenshot() {
+  // Flash
+  const flash = document.getElementById('flash');
+  flash.style.opacity = '1';
+  setTimeout(() => flash.style.opacity = '0', 150);
 
-        // ── Ambient light ────────────────────────────────────────
-        const ambient = new THREE.AmbientLight(0x442266, 1.2);
-        scene.add(ambient);
+  // Capture
+  const canvas = document.querySelector('canvas');
+  if (!canvas) return;
 
-        // ── Sparkle particles ────────────────────────────────────
-        buildParticles(scene, faceAnchor);
+  const btn = document.getElementById('btn-shot');
+  btn.textContent = '✅ Saved!';
+  setTimeout(() => btn.textContent = '📸 Screenshot', 2000);
 
-        // ── Render loop ──────────────────────────────────────────
-        let t = 0;
-        renderer.setAnimationLoop(() => {
-          t += 0.04;
-
-          // Pulse eye glow
-          if (leftGlow && rightGlow) {
-            const pulse = 1.5 + Math.sin(t * 2) * 0.8;
-            leftGlow.intensity  = pulse;
-            rightGlow.intensity = pulse;
-          }
-
-          // Animate particles
-          if (particlesOn) animateParticles(t);
-
-          renderer.render(scene, camera);
-        });
-
-        // ── Start AR ─────────────────────────────────────────────
-        await mindarThree.start();
-        document.getElementById('loading').style.display = 'none';
-      });
-
-      // ── Particle system ───────────────────────────────────────
-      function buildParticles(scene, anchor) {
-        particles = [];
-        const geo = new THREE.SphereGeometry(0.003, 4, 4);
-
-        for (let i = 0; i < 40; i++) {
-          const mat = new THREE.MeshBasicMaterial({
-            color:       THEMES[currentTheme].glowColor,
-            transparent: true,
-            opacity:     Math.random() * 0.8 + 0.2,
-          });
-          const p = new THREE.Mesh(geo, mat);
-
-          // Random position around face
-          p.position.set(
-            (Math.random() - 0.5) * 0.25,
-            (Math.random() - 0.5) * 0.35,
-            Math.random() * 0.05 + 0.02,
-          );
-
-          p.userData.velocity = new THREE.Vector3(
-            (Math.random() - 0.5) * 0.001,
-            Math.random() * 0.002 + 0.001,
-            0,
-          );
-          p.userData.life     = Math.random();
-          p.userData.maxLife  = Math.random() * 80 + 40;
-
-          anchor.group.add(p);
-          particles.push(p);
-        }
-      }
-
-      function animateParticles(t) {
-        particles.forEach(p => {
-          p.userData.life++;
-
-          p.position.add(p.userData.velocity);
-          p.material.opacity = 1 - (p.userData.life / p.userData.maxLife);
-
-          // Reset when lifetime ends
-          if (p.userData.life > p.userData.maxLife) {
-            p.userData.life = 0;
-            p.position.set(
-              (Math.random() - 0.5) * 0.25,
-              (Math.random() - 0.5) * 0.35,
-              Math.random() * 0.05 + 0.02,
-            );
-            p.material.opacity = 0.9;
-          }
-
-          // Gentle float
-          p.position.y += Math.sin(t + p.userData.life * 0.1) * 0.0003;
-        });
-      }
-
-      // ── Theme switching ───────────────────────────────────────
-      function setTheme(index) {
-        currentTheme = index;
-        const theme  = THEMES[index];
-
-        // Update face mesh
-        if (faceMesh) {
-          faceMesh.material.color.set(theme.faceColor);
-          faceMesh.material.emissive.set(theme.emissive);
-        }
-
-        // Update glow lights
-        if (leftGlow)  leftGlow.color.set(theme.glowColor);
-        if (rightGlow) rightGlow.color.set(theme.glowColor);
-
-        // Update particles color
-        particles.forEach(p => p.material.color.set(theme.glowColor));
-
-        // Update label
-        const label = document.getElementById('theme-label');
-        label.textContent = theme.name;
-        label.style.textShadow =
-          `0 0 12px ${theme.labelGlow}, 0 0 24px ${theme.labelGlow}`;
-      }
-
-      // ── Toggle particles ──────────────────────────────────────
-      function toggleParticles() {
-        particlesOn = !particlesOn;
-        particles.forEach(p => { p.visible = particlesOn; });
-        document.getElementById('btn-particles').textContent =
-          particlesOn ? 'Toggle FX' : 'FX Off';
-      }
-
-      // ── Screenshot ────────────────────────────────────────────
-      function takeScreenshot() {
-        // Flash effect
-        const flash = document.getElementById('flash');
-        flash.style.opacity = '1';
-        setTimeout(() => { flash.style.opacity = '0'; }, 150);
-
-        // Capture canvas
-        const canvas = document.querySelector('canvas');
-        if (!canvas) return;
-
-        const link    = document.createElement('a');
-        link.download = `fantasy_ar_${Date.now()}.png`;
-        link.href     = canvas.toDataURL('image/png');
-        link.click();
-
-        // Button feedback
-        const btn = document.getElementById('btn-screenshot');
-        btn.textContent = 'Saved! ✨';
-        setTimeout(() => { btn.textContent = 'Screenshot'; }, 2000);
-      }
-    </script>
-  </body>
+  try {
+    const link = document.createElement('a');
+    link.download = `fantasy_ar_${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } catch(e) {
+    console.log('Screenshot note:', e);
+  }
+}
+</script>
+</body>
 </html>
