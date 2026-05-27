@@ -4,40 +4,64 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
   <title>Fantasy AR Face Filter</title>
-
-  <!-- Use stable tested versions -->
-  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.2/dist/mindar-face-aframe.prod.js"></script>
-
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { background:#000; overflow:hidden; font-family:Arial,sans-serif; }
 
+    #loading {
+      position:fixed; inset:0; background:#0d0020;
+      display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      z-index:999; color:#fff; gap:16px;
+    }
+    #loading h1 {
+      font-size:28px; color:#aa00ff;
+      text-shadow:0 0 20px #aa00ff;
+    }
+    #loading p { font-size:13px; color:#aaa; text-align:center; padding:0 30px; line-height:1.6; }
+    .spinner {
+      width:48px; height:48px;
+      border:4px solid #333;
+      border-top:4px solid #aa00ff;
+      border-radius:50%;
+      animation:spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    #canvas-container {
+      position:fixed; inset:0;
+    }
+    video {
+      position:fixed; inset:0;
+      width:100%; height:100%;
+      object-fit:cover;
+      transform:scaleX(-1);
+    }
+    canvas#overlay {
+      position:fixed; inset:0;
+      width:100%; height:100%;
+      transform:scaleX(-1);
+    }
+
     #ui {
       position:fixed; bottom:0; left:0; width:100%;
-      padding:12px 12px 28px;
+      padding:10px 10px 30px;
       display:flex; flex-direction:column;
       align-items:center; gap:10px;
       z-index:999;
     }
-
     #theme-label {
-      color:#fff; font-size:20px; font-weight:bold;
-      text-shadow:0 0 12px #aa00ff, 0 0 24px #aa00ff;
-      letter-spacing:3px; text-transform:uppercase;
+      color:#fff; font-size:18px; font-weight:bold;
+      text-shadow:0 0 12px #aa00ff;
+      letter-spacing:2px;
     }
-
     .btn-row { display:flex; gap:8px; }
-
     .btn {
-      padding:11px 16px; border:none; border-radius:22px;
-      font-size:13px; font-weight:bold; cursor:pointer;
-      color:#fff; letter-spacing:1px;
-      box-shadow:0 4px 15px rgba(0,0,0,0.5);
+      padding:10px 14px; border:none; border-radius:20px;
+      font-size:13px; font-weight:bold;
+      color:#fff; cursor:pointer;
       -webkit-tap-highlight-color:transparent;
     }
-    .btn:active { opacity:0.75; }
-
     #btn-violet { background:linear-gradient(135deg,#7b00ff,#4a00b4); }
     #btn-cyan   { background:linear-gradient(135deg,#00c8ff,#0077aa); }
     #btn-gold   { background:linear-gradient(135deg,#ffd700,#ff8c00); color:#111; }
@@ -45,138 +69,33 @@
     #btn-shot   { background:linear-gradient(135deg,#444,#111); }
 
     #flash {
-      position:fixed; inset:0;
-      background:#fff; opacity:0; pointer-events:none;
-      z-index:9999; transition:opacity 0.08s;
+      position:fixed; inset:0; background:#fff;
+      opacity:0; pointer-events:none;
+      z-index:9998; transition:opacity 0.08s;
     }
-
-    #loading {
-      position:fixed; inset:0;
-      background:#0d0020;
-      display:flex; flex-direction:column;
-      align-items:center; justify-content:center;
-      z-index:9999; color:#fff; gap:16px;
-      transition: opacity 0.5s;
+    #error-msg {
+      display:none;
+      position:fixed; top:20px; left:0; width:100%;
+      text-align:center; color:#ff4444;
+      font-size:13px; z-index:9999;
+      padding:0 20px;
     }
-    #loading h1 { font-size:26px; color:#aa00ff; text-shadow:0 0 20px #aa00ff; }
-    #loading p  { font-size:13px; color:#aaa; text-align:center; padding:0 30px; }
-    .spinner {
-      width:48px; height:48px;
-      border:4px solid #333; border-top:4px solid #aa00ff;
-      border-radius:50%; animation:spin 1s linear infinite;
-    }
-    @keyframes spin { to { transform:rotate(360deg); } }
   </style>
 </head>
 <body>
 
 <div id="loading">
   <h1>✨ Fantasy AR ✨</h1>
-  <p>Allow camera access when prompted<br/>then point at your face</p>
+  <p>Loading face detection...<br/>Please allow camera when prompted</p>
   <div class="spinner"></div>
 </div>
 
 <div id="flash"></div>
+<div id="error-msg"></div>
 
-<!-- A-Frame scene with MindAR face tracking -->
-<a-scene
-  mindar-face="autoStart:true;"
-  color-space="sRGB"
-  renderer="colorManagement:true; physicallyCorrectLights:true;"
-  vr-mode-ui="enabled:false"
-  device-orientation-permission-ui="enabled:false"
-  id="scene"
->
-  <a-assets></a-assets>
+<video id="video" autoplay playsinline muted></video>
+<canvas id="overlay"></canvas>
 
-  <a-camera active="false" position="0 0 0"></a-camera>
-
-  <!-- Face anchor 0 = full face -->
-  <a-entity mindar-face-target="anchorIndex:0" id="face-anchor">
-
-    <!-- Face mesh overlay -->
-    <a-entity
-      id="face-mesh"
-      mindar-face-occluder
-      material="color:#9900ff; transparent:true; opacity:0.55; side:double; emissive:#330044; emissiveIntensity:0.8;"
-    ></a-entity>
-
-    <!-- Left eye glow -->
-    <a-light
-      id="left-glow"
-      type="point"
-      color="#cc44ff"
-      intensity="1.8"
-      distance="0.15"
-      position="-0.025 0.016 0.055"
-    ></a-light>
-
-    <!-- Right eye glow -->
-    <a-light
-      id="right-glow"
-      type="point"
-      color="#cc44ff"
-      intensity="1.8"
-      distance="0.15"
-      position="0.025 0.016 0.055"
-    ></a-light>
-
-    <!-- Sparkle particles — left cheek -->
-    <a-entity
-      id="sparks-left"
-      position="-0.05 0 0.05"
-      particle-system="
-        preset:snow;
-        color:#cc44ff,#ff88ff;
-        particleCount:30;
-        size:0.004,0.002;
-        velocityValue:0 0.08 0;
-        velocitySpread:0.04 0.02 0.02;
-        maxAge:1.2;
-        blending:additive;
-      "
-    ></a-entity>
-
-    <!-- Sparkle particles — right cheek -->
-    <a-entity
-      id="sparks-right"
-      position="0.05 0 0.05"
-      particle-system="
-        preset:snow;
-        color:#cc44ff,#ff88ff;
-        particleCount:30;
-        size:0.004,0.002;
-        velocityValue:0 0.08 0;
-        velocitySpread:0.04 0.02 0.02;
-        maxAge:1.2;
-        blending:additive;
-      "
-    ></a-entity>
-
-    <!-- Crown sparkles — top of head -->
-    <a-entity
-      id="sparks-crown"
-      position="0 0.12 0.02"
-      particle-system="
-        preset:snow;
-        color:#ffff88,#ffffff;
-        particleCount:20;
-        size:0.005,0.002;
-        velocityValue:0 0.1 0;
-        velocitySpread:0.08 0.03 0.02;
-        maxAge:1.5;
-        blending:additive;
-      "
-    ></a-entity>
-
-  </a-entity>
-
-</a-scene>
-
-<!-- particle system component (aframe-particle-system-component) -->
-<script src="https://unpkg.com/aframe-particle-system-component@1.1.x/dist/aframe-particle-system-component.min.js"></script>
-
-<!-- UI -->
 <div id="ui">
   <div id="theme-label">✨ Violet Witch ✨</div>
   <div class="btn-row">
@@ -185,125 +104,297 @@
     <button class="btn" id="btn-gold"   onclick="setTheme(2)">Solar Oracle</button>
   </div>
   <div class="btn-row">
-    <button class="btn" id="btn-fx"   onclick="toggleFX()">Toggle FX</button>
+    <button class="btn" id="btn-fx"   onclick="toggleFX()">✨ Toggle FX</button>
     <button class="btn" id="btn-shot" onclick="takeScreenshot()">📸 Screenshot</button>
   </div>
 </div>
 
+<!-- MediaPipe face mesh — small reliable CDN, works on iPhone Safari -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+
 <script>
+// ── Themes ────────────────────────────────────────────────────────
 const THEMES = [
-  {
-    name:    '✨ Violet Witch ✨',
-    color:   '#9900ff',
-    emissive:'#330044',
-    glow:    '#cc44ff',
-    sparks:  ['#cc44ff','#ff88ff'],
-    label:   '0 0 12px #aa00ff, 0 0 24px #aa00ff',
-  },
-  {
-    name:    '❄️ Frost Mage ❄️',
-    color:   '#00ccff',
-    emissive:'#003344',
-    glow:    '#44eeff',
-    sparks:  ['#44eeff','#aaffff'],
-    label:   '0 0 12px #00ccff, 0 0 24px #00ccff',
-  },
-  {
-    name:    '☀️ Solar Oracle ☀️',
-    color:   '#ffcc00',
-    emissive:'#442200',
-    glow:    '#ffdd44',
-    sparks:  ['#ffdd44','#ffffff'],
-    label:   '0 0 12px #ffaa00, 0 0 24px #ffaa00',
-  },
+  { name:'✨ Violet Witch ✨', face:'rgba(140,0,255,0.35)', outline:'#cc44ff', glow:'#aa00ff', sparks:'#dd88ff', label:'0 0 12px #aa00ff' },
+  { name:'❄️ Frost Mage ❄️',  face:'rgba(0,200,255,0.35)', outline:'#44eeff', glow:'#00ccff', sparks:'#aaffff', label:'0 0 12px #00ccff' },
+  { name:'☀️ Solar Oracle ☀️', face:'rgba(255,200,0,0.35)', outline:'#ffdd44', glow:'#ffaa00', sparks:'#ffff88', label:'0 0 12px #ffaa00' },
 ];
 
-let currentTheme = 0;
-let fxOn = true;
+let theme    = 0;
+let fxOn     = true;
+let particles = [];
+let lastLandmarks = null;
 
-// Hide loading when scene is ready
-document.querySelector('a-scene').addEventListener('loaded', () => {
-  setTimeout(() => {
-    const l = document.getElementById('loading');
-    l.style.opacity = '0';
-    setTimeout(() => l.style.display = 'none', 500);
-  }, 800);
+const video   = document.getElementById('video');
+const canvas  = document.getElementById('overlay');
+const ctx     = canvas.getContext('2d');
+
+// ── Resize canvas to match screen ────────────────────────────────
+function resizeCanvas() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ── Show error helper ─────────────────────────────────────────────
+function showError(msg) {
+  const el = document.getElementById('error-msg');
+  el.textContent = msg;
+  el.style.display = 'block';
+  console.error(msg);
+}
+
+// ── MediaPipe Face Mesh setup ─────────────────────────────────────
+const faceMesh = new FaceMesh({
+  locateFile: file =>
+    `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
 });
 
-// Also hide on camera start
-document.querySelector('a-scene').addEventListener('arReady', () => {
-  const l = document.getElementById('loading');
-  l.style.opacity = '0';
-  setTimeout(() => l.style.display = 'none', 500);
+faceMesh.setOptions({
+  maxNumFaces:        1,
+  refineLandmarks:    true,
+  minDetectionConfidence: 0.5,
+  minTrackingConfidence:  0.5,
 });
 
-function setTheme(index) {
-  currentTheme = index;
-  const t = THEMES[index];
+faceMesh.onResults(onResults);
 
-  // Update face mesh material
-  const mesh = document.getElementById('face-mesh');
-  if (mesh) {
-    mesh.setAttribute('material', {
-      color: t.color,
-      transparent: true,
-      opacity: 0.55,
-      side: 'double',
-      emissive: t.emissive,
-      emissiveIntensity: 0.8,
+// ── Start camera ──────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode:'user', width:{ ideal:640 }, height:{ ideal:480 } },
+      audio: false,
     });
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      video.play();
+      document.getElementById('loading').style.display = 'none';
+      requestAnimationFrame(processFrame);
+    };
+  } catch(e) {
+    showError('Camera error: ' + e.message + ' — Please allow camera in Safari Settings');
+    document.getElementById('loading').style.display = 'none';
+  }
+}
+
+// ── Send frames to MediaPipe ──────────────────────────────────────
+async function processFrame() {
+  if (video.readyState >= 2) {
+    await faceMesh.send({ image: video });
+  }
+  requestAnimationFrame(processFrame);
+}
+
+// ── Draw results ──────────────────────────────────────────────────
+function onResults(results) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
+    // No face — draw particles floating
+    if (fxOn) drawFloatingParticles();
+    return;
   }
 
-  // Update glow lights
-  const lg = document.getElementById('left-glow');
-  const rg = document.getElementById('right-glow');
-  if (lg) lg.setAttribute('color', t.glow);
-  if (rg) rg.setAttribute('color', t.glow);
+  const lm = results.multiFaceLandmarks[0];
+  lastLandmarks = lm;
 
-  // Update particles color
-  ['sparks-left','sparks-right','sparks-crown'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.setAttribute('particle-system', 'color', t.sparks.join(','));
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const t = THEMES[theme];
+
+  // Scale landmark to canvas
+  const pt = (i) => ({
+    x: lm[i].x * W,
+    y: lm[i].y * H,
   });
 
-  // Update label
-  const label = document.getElementById('theme-label');
-  label.textContent = t.name;
-  label.style.textShadow = t.label;
+  // ── Draw face mesh overlay ─────────────────────────────────────
+  // MediaPipe face mesh triangles (subset of key triangles)
+  ctx.fillStyle   = t.face;
+  ctx.strokeStyle = t.outline;
+  ctx.lineWidth   = 0.8;
+
+  // Draw full face silhouette
+  const faceOval = [10,338,297,332,284,251,389,356,454,323,361,288,
+                    397,365,379,378,400,377,152,148,176,149,150,136,
+                    172,58,132,93,234,127,162,21,54,103,67,109];
+
+  ctx.beginPath();
+  const first = pt(faceOval[0]);
+  ctx.moveTo(first.x, first.y);
+  faceOval.forEach(i => { const p = pt(i); ctx.lineTo(p.x, p.y); });
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // ── Glow effect around face ────────────────────────────────────
+  const nose = pt(1);
+  const grad = ctx.createRadialGradient(
+    nose.x, nose.y, 10,
+    nose.x, nose.y, W * 0.35
+  );
+  grad.addColorStop(0,   t.glow + '44');
+  grad.addColorStop(0.5, t.glow + '22');
+  grad.addColorStop(1,   'transparent');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  faceOval.forEach(i => { const p = pt(i); ctx.lineTo(p.x, p.y); });
+  ctx.closePath();
+  ctx.fill();
+
+  // ── Eye glow ───────────────────────────────────────────────────
+  drawEyeGlow(ctx, pt, t.glow);
+
+  // ── Particles ─────────────────────────────────────────────────
+  if (fxOn) {
+    spawnParticles(lm, W, H, t.sparks);
+    drawParticles(ctx);
+  }
+
+  // ── Forehead gem ──────────────────────────────────────────────
+  drawGem(ctx, pt(10), t.glow);
 }
 
+// ── Eye glow ───────────────────────────────────────────────────────
+function drawEyeGlow(ctx, pt, color) {
+  // Left eye center ~159, right eye ~386
+  [[159,145,33,133], [386,374,362,263]].forEach(([top,bot,left,right]) => {
+    const cx = (pt(left).x + pt(right).x) / 2;
+    const cy = (pt(top).y  + pt(bot).y)   / 2;
+    const r  = Math.abs(pt(right).x - pt(left).x) * 0.6;
+
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0,   color + 'cc');
+    g.addColorStop(0.4, color + '66');
+    g.addColorStop(1,   'transparent');
+
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+// ── Forehead gem ───────────────────────────────────────────────────
+function drawGem(ctx, pos, color) {
+  const size = 8;
+  ctx.save();
+  ctx.shadowBlur  = 15;
+  ctx.shadowColor = color;
+  ctx.fillStyle   = color;
+  ctx.beginPath();
+  ctx.moveTo(pos.x,        pos.y - size);
+  ctx.lineTo(pos.x + size, pos.y);
+  ctx.lineTo(pos.x,        pos.y + size);
+  ctx.lineTo(pos.x - size, pos.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// ── Particle system ────────────────────────────────────────────────
+function spawnParticles(lm, W, H, color) {
+  // Spawn around cheeks and forehead
+  const spawnPoints = [33, 263, 10, 152];
+  spawnPoints.forEach(idx => {
+    if (Math.random() > 0.7) {
+      particles.push({
+        x:     lm[idx].x * W + (Math.random()-0.5)*20,
+        y:     lm[idx].y * H + (Math.random()-0.5)*20,
+        vx:    (Math.random()-0.5)*1.5,
+        vy:    -Math.random()*2 - 0.5,
+        life:  1.0,
+        decay: Math.random()*0.02 + 0.01,
+        size:  Math.random()*4 + 2,
+        color: color,
+      });
+    }
+  });
+  // Max 80 particles
+  if (particles.length > 80) particles.splice(0, particles.length-80);
+}
+
+function drawFloatingParticles() {
+  particles.forEach(p => {
+    p.x    += p.vx;
+    p.y    += p.vy;
+    p.life -= p.decay;
+  });
+  particles = particles.filter(p => p.life > 0);
+  drawParticles(ctx);
+}
+
+function drawParticles(ctx) {
+  particles.forEach((p, i) => {
+    p.x    += p.vx;
+    p.y    += p.vy;
+    p.life -= p.decay;
+
+    ctx.save();
+    ctx.globalAlpha = p.life;
+    ctx.shadowBlur  = 8;
+    ctx.shadowColor = p.color;
+    ctx.fillStyle   = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  });
+  particles = particles.filter(p => p.life > 0);
+}
+
+// ── Theme switch ───────────────────────────────────────────────────
+function setTheme(i) {
+  theme = i;
+  const label = document.getElementById('theme-label');
+  label.textContent   = THEMES[i].name;
+  label.style.textShadow = THEMES[i].label;
+}
+
+// ── Toggle FX ─────────────────────────────────────────────────────
 function toggleFX() {
   fxOn = !fxOn;
-  ['sparks-left','sparks-right','sparks-crown'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.setAttribute('visible', fxOn);
-  });
-  document.getElementById('btn-fx').textContent = fxOn ? 'Toggle FX' : 'FX Off';
+  if (!fxOn) particles = [];
+  document.getElementById('btn-fx').textContent = fxOn ? '✨ Toggle FX' : 'FX Off';
 }
 
+// ── Screenshot ────────────────────────────────────────────────────
 function takeScreenshot() {
-  // Flash
   const flash = document.getElementById('flash');
   flash.style.opacity = '1';
-  setTimeout(() => flash.style.opacity = '0', 150);
+  setTimeout(() => flash.style.opacity='0', 150);
 
-  // Capture
-  const canvas = document.querySelector('canvas');
-  if (!canvas) return;
+  // Composite video + canvas overlay into one image
+  const out = document.createElement('canvas');
+  out.width  = canvas.width;
+  out.height = canvas.height;
+  const octx = out.getContext('2d');
+
+  octx.save();
+  octx.scale(-1,1);
+  octx.drawImage(video, -out.width, 0, out.width, out.height);
+  octx.restore();
+  octx.drawImage(canvas, 0, 0);
 
   const btn = document.getElementById('btn-shot');
   btn.textContent = '✅ Saved!';
-  setTimeout(() => btn.textContent = '📸 Screenshot', 2000);
+  setTimeout(()=>btn.textContent='📸 Screenshot', 2000);
 
   try {
     const link = document.createElement('a');
     link.download = `fantasy_ar_${Date.now()}.png`;
-    link.href = canvas.toDataURL('image/png');
+    link.href = out.toDataURL('image/png');
     link.click();
-  } catch(e) {
-    console.log('Screenshot note:', e);
-  }
+  } catch(e) { console.log(e); }
 }
+
+// ── Boot ───────────────────────────────────────────────────────────
+startCamera();
 </script>
 </body>
 </html>
